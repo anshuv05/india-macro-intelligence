@@ -995,7 +995,8 @@ def cached_official_feed(provider, year=None, month=None, page=1):
 def official_feeds_view():
     st.subheader('Official Indian indicators')
     st.caption('Open this workspace to retrieve public observations directly from the issuing institution.')
-    month_default = pd.Timestamp.now(tz='Asia/Kolkata').tz_localize(None).to_period('M') - 1
+    today = pd.Timestamp.now(tz='Asia/Kolkata').tz_localize(None)
+    month_default = today.to_period('M') - (2 if today.day <= 12 else 1)
     for provider in ('RBI', 'MoSPI'):
         year, month, page = None, None, 1
         if provider == 'RBI':
@@ -1026,7 +1027,10 @@ def official_feeds_view():
             result = prior[1]
             st.caption('Showing the last successful retrieval for this selection.')
         table, url, retrieved = result
-        st.dataframe(table, hide_index=True, use_container_width=True)
+        if table.empty:
+            st.info(f'MoSPI returned no records for {calendar.month_name[month]} {year}, page {page}. Try an earlier month or the first page.')
+        else:
+            st.dataframe(table, hide_index=True, use_container_width=True)
         st.caption(f'Retrieved {retrieved} · {len(table)} records')
         st.markdown(f'[Official source request]({url})')
 
