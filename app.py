@@ -795,12 +795,20 @@ def goto_workspace(name):
 
 def public_macro_overview():
     st.markdown('''<div style="padding:1.35rem 1.5rem;border-radius:12px;background:#142b3d;color:#ffffff;margin-bottom:1rem"><div style="font-size:.75rem;letter-spacing:.14em;color:#a8e0e0">INDIA / ECONOMIC INTELLIGENCE</div><div style="font-size:1.65rem;font-weight:700;margin:.3rem 0">Understand the Indian economy</div><div style="color:#d4e5ed">Public annual indicators · Empirical research · Forecasting &amp; model validation</div></div>''',unsafe_allow_html=True)
+    with st.container(border=True):
+        st.subheader('Does industrial production help forecast Indian inflation?')
+        st.write('Adding the Index of Industrial Production (IIP) slightly improved the regression forecast. Over the 12 test months, carrying forward the latest available inflation rate gave a smaller average error.')
+        st.caption('June 2025–May 2026 · Mean absolute error in percentage points · Lower is better')
+        baseline, extended, benchmark = st.columns(3)
+        baseline.metric('Regression without IIP', '1.1033')
+        extended.metric('Regression with IIP', '1.0924')
+        benchmark.metric('Latest inflation benchmark', '1.0606')
+        st.button('Read the forecasting study', on_click=goto_workspace, args=('Research notes',), key='public_notes')
     st.caption('World Bank annual indicators. Each card shows the latest available year for its series.')
-    a,b,c=st.columns(3)
-    a.button('Explore indicators',on_click=goto_workspace,args=('Series explorer',),use_container_width=True,key='public_explore')
-    b.button('Read research findings',on_click=goto_workspace,args=('Research notes',),use_container_width=True,key='public_notes')
-    c.button('Activate monthly research data',on_click=goto_workspace,args=('Data updates',),use_container_width=True,key='public_activate')
-    st.button('Open RBI rates and MoSPI CPI', on_click=goto_workspace, args=('Official Indian indicators',))
+    a, b, c = st.columns(3)
+    a.button('Explore indicators', on_click=goto_workspace, args=('Series explorer',), use_container_width=True, key='public_explore')
+    b.button('Open RBI rates and MoSPI CPI', on_click=goto_workspace, args=('Official Indian indicators',), use_container_width=True)
+    c.button('Activate monthly research data', on_click=goto_workspace, args=('Data updates',), use_container_width=True, key='public_activate')
     if st.button('Refresh public indicators',key='public_refresh'):
         cached_public_annual_data.clear()
     with st.spinner('Retrieving annual World Bank indicators…'):
