@@ -1,3 +1,6 @@
+import calendar
+import requests
+from official_feeds import RBI, retrieve
 import streamlit as st
 import pandas as pd
 import plotly.express as px
@@ -797,6 +800,7 @@ def public_macro_overview():
     a.button('Explore indicators',on_click=goto_workspace,args=('Series explorer',),use_container_width=True,key='public_explore')
     b.button('Read research findings',on_click=goto_workspace,args=('Research notes',),use_container_width=True,key='public_notes')
     c.button('Activate monthly research data',on_click=goto_workspace,args=('Data updates',),use_container_width=True,key='public_activate')
+    st.button('Open RBI rates and MoSPI CPI', on_click=goto_workspace, args=('Official Indian indicators',))
     if st.button('Refresh public indicators',key='public_refresh'):
         cached_public_annual_data.clear()
     with st.spinner('Retrieving annual World Bank indicators…'):
@@ -983,10 +987,54 @@ def cached_public_annual_data():
     return public_annual_data()
 
 
+@st.cache_data(ttl=3600, max_entries=128, show_spinner=False)
+def cached_official_feed(provider, year=None, month=None, page=1):
+    return retrieve(provider, year, month, page)
+
+
+def official_feeds_view():
+    st.subheader('Official Indian indicators')
+    st.caption('Open this workspace to retrieve public observations directly from the issuing institution.')
+    month_default = pd.Timestamp.now(tz='Asia/Kolkata').tz_localize(None).to_period('M') - 1
+    for provider in ('RBI', 'MoSPI'):
+        year, month, page = None, None, 1
+        if provider == 'RBI':
+            st.markdown('#### RBI policy rates')
+            st.caption('Rates displayed on the RBI current-rates page. The retrieval time records when the page was read.')
+        else:
+            st.markdown('#### MoSPI monthly CPI')
+            st.caption('All India · Combined sector · 2024 base · Current series. Each page requests ten published records. Recent months may await release.')
+            a, b, c = st.columns(3)
+            year = a.number_input('Calendar year', 2024, month_default.year + 1, month_default.year)
+            month = b.selectbox('Month', range(1, 13), index=month_default.month - 1, format_func=lambda m: calendar.month_name[m])
+            page = c.number_input('Results page', 1, 999, 1)
+        args = (provider, year, month, page)
+        key = ('official_feed', *args)
+        if st.button(f'Refresh {provider}'):
+            cached_official_feed.clear(*args)
+        try:
+            with st.spinner(f'Retrieving {provider} observations…'):
+                result = cached_official_feed(*args)
+            # Keep only the last successful selection per provider for outage recovery.
+            st.session_state['last_' + provider] = (key, result)
+        except (requests.RequestException, ValueError, UnicodeError) as exc:
+            st.warning(f'{provider} retrieval unavailable for this selection ({type(exc).__name__}).')
+            prior = st.session_state.get('last_' + provider)
+            if prior is None or prior[0] != key:
+                st.markdown(f'[Open official source]({RBI if provider == "RBI" else "https://esankhyiki.mospi.gov.in/"})')
+                continue
+            result = prior[1]
+            st.caption('Showing the last successful retrieval for this selection.')
+        table, url, retrieved = result
+        st.dataframe(table, hide_index=True, use_container_width=True)
+        st.caption(f'Retrieved {retrieved} · {len(table)} records')
+        st.markdown(f'[Official source request]({url})')
+
+
 st.sidebar.markdown('## IMI / Research terminal')
-st.sidebar.caption('INDIA  /  RESEARCH TERMINAL  /  v2.1')
+st.sidebar.caption('INDIA  /  RESEARCH TERMINAL  /  v2.2')
 st.sidebar.caption('Session dataset active' if 'active_snapshot' in st.session_state else 'Local snapshot or World Bank API')
-workspace=st.sidebar.radio('Workspace',['Macro overview','Series explorer','Research labs','Data updates','Research notes'],key='workspace')
+workspace=st.sidebar.radio('Workspace',['Macro overview','Official Indian indicators','Series explorer','Research labs','Data updates','Research notes'],key='workspace')
 st.title('India Macro Intelligence')
 st.caption('ECONOMIC SURVEILLANCE  /  EMPIRICAL RESEARCH  /  FORECASTING')
 if workspace=='Research notes':
@@ -997,6 +1045,8 @@ if workspace=='Research notes':
     st.markdown((Path(__file__).resolve().parent/'research'/'research_brief.md').read_text(encoding='utf-8'))
     st.download_button('Download research brief',(Path(__file__).resolve().parent/'research'/'research_brief.md').read_bytes(),'research_brief.md','text/markdown')
     st.stop()
+if workspace=='Official Indian indicators':
+    official_feeds_view(); st.stop()
 if workspace=='Macro overview':
     macro_overview(); st.stop()
 if workspace=='Data updates':
