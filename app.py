@@ -318,7 +318,7 @@ def inflation_lab(df,frequency,name,unit):
         st.dataframe(fc,hide_index=True,use_container_width=True);st.download_button('Download seasonal forecast',fc.to_csv(index=False),'seasonal_forecast.csv','text/csv')
     st.download_button('Download seasonal model scores',scores.to_csv(index=False),'seasonal_scores.csv','text/csv')
     st.download_button('Download rolling forecast errors',preds.to_csv(index=False),'seasonal_backtests.csv','text/csv')
-    st.caption('Forecasts are experimental. Exponentiated log forecasts represent conditional medians, not bias-adjusted means. Model intervals condition on estimated parameters; benchmark intervals are not supplied. One-step test accuracy is not a guarantee of multi-step accuracy. Historical revised data do not reproduce real-time release vintages.')
+    st.caption('Exponentiated log forecasts give conditional medians. Model intervals use the fitted parameters. The one-step evaluation uses revised historical data.')
 
 
 # Monetary policy research: version 1.4, bundled official-export snapshot.
@@ -426,7 +426,7 @@ def monetary_lab():
         st.plotly_chart(px.line(irf[irf.Shock==shock],x='Month',y='Response value',facet_row='Response',title=f'Orthogonalized response to {shock} innovation (point estimates)',template='plotly_white').update_yaxes(matches=None),use_container_width=True)
         st.plotly_chart(px.bar(fevd[fevd.Horizon==horizon],x='Response',y='Share (%)',color='Shock',title=f'Forecast error variance decomposition at {horizon} months',template='plotly_white'),use_container_width=True)
         st.download_button('Download Granger tests',causal.to_csv(index=False),'granger_tests.csv','text/csv'); st.download_button('Download impulse responses',irf.to_csv(index=False),'var_irf.csv','text/csv'); st.download_button('Download variance decomposition',fevd.to_csv(index=False),'var_fevd.csv','text/csv')
-    st.caption('Snapshot research prototype. Identified structural shocks and IRF confidence bands are not implemented here. The separate Taylor rule lab estimates a descriptive reaction function.')
+    st.caption('Impulse responses are shown without confidence bands.')
 
 
 from statsmodels.tsa.vector_ar.vecm import VECM, select_order as vecm_select_order, select_coint_rank, coint_johansen
@@ -572,7 +572,7 @@ def taylor_lab():
     sample=x.loc[a:b]
     st.latex(r'i_t^*=r^*+\pi_{t-k}+a_\pi(\pi_{t-k}-\pi^*)+a_y\widetilde y_{t-k}')
     st.plotly_chart(px.line(sample[['repo','Benchmark repo']].rename(columns={'repo':'Actual repo'}),template='plotly_white',labels={'value':'Percent','date':'Month'},title='Actual policy rate versus illustrative rule'),use_container_width=True)
-    st.caption('Benchmark parameters are user assumptions, not estimated neutral rates or a claim about the current statutory target. A deviation from the benchmark is not evidence of a policy error.')
+    st.caption('The benchmark uses your chosen neutral rate, inflation target and response coefficients.')
     st.plotly_chart(px.line(sample[['iip_gap']],template='plotly_white',title='Lagged industrial activity gap (%)'),use_container_width=True)
     smooth=st.checkbox('Include interest-rate smoothing (lagged repo)',value=True,key='tr_smooth')
     hac=st.slider('HAC covariance maximum lag',1,18,12,key='tr_hac')
@@ -590,7 +590,7 @@ def taylor_lab():
                 st.caption('Implied point estimates only; no long-run standard errors. They depend on dynamic stability and valid specification.')
             else: st.warning('Smoothing coefficient is too close to unity or unstable; long-run multipliers suppressed.')
         if lb<.05: st.warning('Residual serial correlation detected. HAC errors do not repair a misspecified model.')
-        st.warning('OLS estimates are descriptive, not causal policy preferences. Endogeneity, persistence, revised data, structural shifts, and non-meeting months can affect inference. R² measures in-sample fit, not forecast skill.')
+        st.caption('The regression describes historical policy-rate movements. Endogeneity, persistence, data revisions and non-meeting months affect interpretation. R² measures in-sample fit.')
         st.download_button('Download policy regression',table.to_csv(),'policy_reaction_coefficients.csv','text/csv',key='tr_dl1')
         st.download_button('Download policy research data',sample.join(pred[['Fitted repo','Residual']]).to_csv(index_label='date'),'policy_reaction_data.csv','text/csv',key='tr_dl2')
     except (ValueError,RuntimeError,np.linalg.LinAlgError) as e: st.warning(f'Reaction function not estimated: {e}')
@@ -795,7 +795,7 @@ def goto_workspace(name):
 
 def public_macro_overview():
     st.markdown('''<div style="padding:1.35rem 1.5rem;border-radius:12px;background:#142b3d;color:#ffffff;margin-bottom:1rem"><div style="font-size:.75rem;letter-spacing:.14em;color:#a8e0e0">INDIA / ECONOMIC INTELLIGENCE</div><div style="font-size:1.65rem;font-weight:700;margin:.3rem 0">Understand the Indian economy</div><div style="color:#d4e5ed">Public annual indicators · Empirical research · Forecasting &amp; model validation</div></div>''',unsafe_allow_html=True)
-    st.caption('World Bank: World Development Indicators (WDI). Annual observations, not live monthly releases. Each series has its own latest available year.')
+    st.caption('World Bank annual indicators. Each card shows the latest available year for its series.')
     a,b,c=st.columns(3)
     a.button('Explore indicators',on_click=goto_workspace,args=('Series explorer',),use_container_width=True,key='public_explore')
     b.button('Read research findings',on_click=goto_workspace,args=('Research notes',),use_container_width=True,key='public_notes')
@@ -808,7 +808,7 @@ def public_macro_overview():
     summary=annual_summary(records)
     available=summary[summary.Value.notna()]
     if available.empty:
-        st.warning('World Bank observations are currently unavailable. Try refreshing or explore the research notes and monthly data workspace. No demonstration values are substituted.')
+        st.warning('World Bank data are unavailable. Refresh to try again.')
     elif len(available)<len(summary):
         st.warning(f'{len(available)} of {len(summary)} indicators are available. Missing series are labelled below.')
     for j in range(0,len(summary),4):
@@ -843,14 +843,12 @@ def public_macro_overview():
         st.dataframe(summary,hide_index=True,use_container_width=True)
         for name,rec in records.items():
             if rec['error']: st.caption(f'{name}: request unavailable; try refresh.')
-        st.markdown('Source: [The World Bank: World Development Indicators](https://datatopics.worldbank.org/world-development-indicators/). Original providers and indicator definitions are linked above. [Data use terms](https://data.worldbank.org/summary-terms-of-use). API retrieval timestamps are not publication dates. Cached data may be older.')
+        st.markdown('[World Development Indicators](https://datatopics.worldbank.org/world-development-indicators/) · [Data use terms](https://data.worldbank.org/summary-terms-of-use). Retrieval times show when the app accessed the source.')
     st.divider()
     st.subheader('Research capabilities')
     st.markdown('**Forecasting** — ARIMA, SARIMA, OLS, Ridge, Random Forest and Gradient Boosting with chronological evaluation.  \n**Macroeconometrics** — unit-root tests, VAR, Johansen/VECM, Taylor-rule reaction functions and model diagnostics.  \n**Data engineering** — official Excel validation, provenance, monthly alignment and reproducible research exports.')
-    st.info('The monthly research labs use an authorised RBI/MoSPI snapshot supplied by the visitor or a local installation. Annual WDI data are not substituted for the monthly dataset.')
     with st.expander('About the researcher'):
         st.markdown('**Academic background** — M.A. Economics (Delhi Technological University), B.S. Data Science (IIT Madras) and B.Sc. (Hons.) Statistics (St. Xavier’s College, Ranchi).  \n**Research focus** — applied macroeconometrics, monetary policy, economic forecasting and statistical learning.')
-    st.caption('Independent portfolio research project. Not affiliated with the World Bank, RBI or MoSPI. Forecasts are exploratory, not official projections.')
 
 
 def macro_overview():
@@ -862,9 +860,9 @@ def macro_overview():
     if view=='Public annual indicators':
         public_macro_overview(); return
     st.subheader('Macro monitor')
-    st.caption('Official-export snapshot • observation dates are not release dates • RBI / MoSPI')
+    st.caption('Monthly snapshot from RBI and MoSPI exports. Dates indicate observation periods.')
     metrics=overview_rows(d)
-    st.info(f'Active dataset: {d.index[0]:%b %Y} – {d.index[-1]:%b %Y}. Each indicator shows its latest available observation; this is not a live RBI or MoSPI feed.')
+    st.info(f'Snapshot coverage · {d.index[0]:%b %Y} – {d.index[-1]:%b %Y}. Cards show the latest observation for each series.')
     for j in range(0,len(metrics),3):
         for col,(_,r) in zip(st.columns(3),metrics.iloc[j:j+3].iterrows()):
             with col:
@@ -912,7 +910,7 @@ def refresh_wdi(names, fetch=None):
 
 def rebuild_workspace():
     st.markdown('**Rebuild monthly research dataset from official Excel exports**')
-    st.caption('Upload complete histories using the same RBI/MoSPI report formats as the original project. Multiple nonoverlapping files may be used for each index. The original snapshot is not overwritten; download the validated replacement after review.')
+    st.caption('Upload complete histories in the original RBI and MoSPI Excel formats. For each index, files must cover nonoverlapping periods. Review the validated dataset before downloading it.')
     from refresh_pipeline import rebuild
     cpi=st.file_uploader('CPI 2024 base: back and current exports',type=['xlsx'],accept_multiple_files=True,key='rebuild_cpi')
     policy=st.file_uploader('RBI major monetary policy rates: full effective-date report',type=['xlsx'],key='rebuild_policy')
@@ -940,7 +938,7 @@ def rebuild_workspace():
         if st.button('Activate validated dataset for this session',key='activate_rebuild'):
             st.session_state['active_snapshot']=d.copy()
             st.success('Activated. All research labs now use the rebuilt dataset in this browser session.')
-        st.caption('Session activation does not modify any files. For permanent local use, download and replace monetary_research_data.csv after making a backup. This is not a live API.')
+        st.caption('For permanent local use, back up monetary_research_data.csv and replace it with the validated download.')
 
 
 def data_updates():
@@ -953,13 +951,12 @@ def data_updates():
             st.success('Snapshot activated for all research labs in this session.')
         except Exception as e: st.error(f'Snapshot rejected: {e}')
     if 'active_snapshot' in st.session_state:
-        st.caption('Active source: session snapshot. The app keeps this upload in session state, not its shared files.')
+        st.caption('The uploaded snapshot is active for this browser session.')
         if st.button('Reset to bundled snapshot',key='reset_snapshot'):
             st.session_state.pop('active_snapshot',None); st.rerun()
-    st.caption('Session uploads are not written to disk. Only upload data you have permission to use.')
     st.divider()
     st.markdown('**World Bank WDI — annual indicators**')
-    st.caption('One click requests the selected indicators from the World Bank API. Cached observations are explicitly marked if a live request fails. This refresh does not alter the monthly research snapshot.')
+    st.caption('Refresh the selected annual series from the World Bank. Cached observations are labelled in the results.')
     names=st.multiselect('Annual series to refresh',list(INDICATORS),default=list(INDICATORS),key='batch_wdi_names')
     if st.button('Refresh selected annual indicators',type='primary',disabled=not names,key='batch_wdi'):
         with st.spinner('Requesting selected annual indicators…'):
@@ -969,7 +966,7 @@ def data_updates():
         rows=st.session_state['wdi_batch']; st.dataframe(rows,hide_index=True,use_container_width=True)
         st.download_button('Download refresh report',rows.to_csv(index=False),'wdi_refresh_report.csv','text/csv')
     st.divider();st.markdown('**RBI and MoSPI — official monthly data**')
-    st.caption('Imported snapshots, not automated API feeds. Update by downloading a new official export, checking the definition, base year and release period, then uploading through Series explorer → Official data centre. Saved series are independent of the bundled multivariate model dataset.')
+    st.caption('To update an imported series, download the official export and open Series explorer → Official data centre. Record its definition, base year and release period.')
     st.markdown('[RBI DBIE](https://data.rbi.org.in/) · [MoSPI eSankhyiki](https://esankhyiki.mospi.gov.in/) · [World Bank API documentation](https://datahelpdesk.worldbank.org/knowledgebase/articles/889392-about-the-indicators-api)')
     rebuild_workspace()
     st.divider()
@@ -1043,9 +1040,9 @@ st.title('India Macro Intelligence')
 st.caption('ECONOMIC SURVEILLANCE  /  EMPIRICAL RESEARCH  /  FORECASTING')
 if workspace=='Research notes':
     st.subheader('Research evidence & methodology')
-    st.caption('Independent applied economics and data science portfolio • research findings, methods and limitations')
+    st.caption('Empirical findings and methods')
     with st.expander('About the project'):
-        st.markdown('India Macro Intelligence demonstrates applied macroeconometrics, statistical learning and reproducible economic data engineering. It is designed for economic research, policy analysis and quantitative analytics. Public annual data are supplied by the World Bank; monthly research uses separately authorised official exports.')
+        st.markdown('The project uses annual World Bank indicators and monthly RBI and MoSPI exports to study monetary policy and evaluate economic forecasts.')
     st.markdown((Path(__file__).resolve().parent/'research'/'research_brief.md').read_text(encoding='utf-8'))
     st.download_button('Download research brief',(Path(__file__).resolve().parent/'research'/'research_brief.md').read_bytes(),'research_brief.md','text/markdown')
     st.stop()
@@ -1058,7 +1055,7 @@ if workspace=='Data updates':
 if workspace=='Research labs':
     try: monetary_data()
     except (ValueError,OSError):
-        st.info('Monthly research labs require an authorised snapshot. You can explore documented results without uploading data, or activate your own dataset.')
+        st.info('Activate a monthly snapshot to run the research labs, or open the research findings below.')
         st.button('Activate monthly data',on_click=goto_workspace,args=('Data updates',),key='labs_activate')
         st.button('View research evidence',on_click=goto_workspace,args=('Research notes',),key='labs_notes')
         st.stop()
@@ -1122,7 +1119,6 @@ with tabs[0]:
     fig=px.line(show,x='date',y='value',markers=True,labels={'value':unit,'date':'Observation period'},template='plotly_white')
     st.plotly_chart(fig,use_container_width=True)
     st.dataframe(show[['value']].describe().T,use_container_width=True)
-    st.caption('Latest observation is not necessarily the latest official release. Compare definition, frequency, and period before interpretation.')
 with tabs[1]:
     st.markdown('**Expanding-window one-step-ahead evaluation**')
     st.caption('Naive and drift benchmarks versus fixed-order ARIMA models. Models are ranked by MAE on the same validation observations. No causal interpretation.')
@@ -1149,7 +1145,7 @@ with tabs[1]:
             st.dataframe(fc,hide_index=True,use_container_width=True)
             st.download_button('Download forecasts',fc.to_csv(index=False),'forecast.csv','text/csv')
             st.download_button('Download validation scores',scores.to_csv(index=False),'validation.csv','text/csv')
-            st.warning('Validation scores are used for model selection, not independent test scores. Forecasts are experimental; annual series are not monthly nowcasts. No intervals for naive/drift. Structural breaks, seasonality and data revisions are not modelled by these fixed-order ARIMA models.')
+            st.caption('Validation scores guide model selection. Prediction intervals are available for ARIMA. The fixed-order models omit seasonality, structural breaks and data revisions.')
     else: st.info('At least 16 consecutive observations are required to run the forecast lab.')
 with tabs[2]:
     st.write({'indicator':name,'source':source,'unit':unit,'frequency':frequency,'observations':len(df),'definition':definition})
@@ -1163,7 +1159,6 @@ with tabs[2]:
 
 with tabs[3]:
     st.markdown('**Time-series diagnostics**')
-    st.caption('Exploratory tests on the selected consecutive series. These tests do not establish causal relationships.')
     try:
         series=regular_series(df,frequency)
     except ValueError as e:
