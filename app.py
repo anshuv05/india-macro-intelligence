@@ -807,7 +807,7 @@ def inflation_and_policy():
     with prices.container(border=True):
         try:
             reading = homepage_cpi()
-            period = pd.Period(reading['Month'], freq='M')
+            period = pd.Timestamp(reading['Month'] + '-01')
             st.metric('All-India CPI inflation', f"{reading['Inflation (YoY %)']:.2f}%")
             st.write(f"**{period:%B %Y}** · Year on year · {reading['Vintage'].lower()}")
         except (requests.RequestException, ValueError):
