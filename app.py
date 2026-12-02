@@ -1,6 +1,6 @@
 import calendar
 import requests
-from official_feeds import RBI, retrieve
+from official_feeds import CPI_BULLETIN, RBI, bulletin_row, retrieve
 import streamlit as st
 import pandas as pd
 import plotly.express as px
@@ -793,8 +793,43 @@ def goto_workspace(name):
     st.session_state['workspace']=name
 
 
+@st.cache_data(ttl=3600, show_spinner=False)
+def homepage_cpi():
+    # The linked bulletin's reference month travels with its observation.
+    release = requests.get(CPI_BULLETIN, timeout=(4, 10))
+    release.raise_for_status()
+    return bulletin_row(release.text, 2026, 10).iloc[0]
+
+
+def inflation_and_policy():
+    st.subheader('Inflation and monetary policy')
+    prices, policy = st.columns(2)
+    with prices.container(border=True):
+        try:
+            reading = homepage_cpi()
+            period = pd.Period(reading['Month'], freq='M')
+            st.metric('All-India CPI inflation', f"{reading['Inflation (YoY %)']:.2f}%")
+            st.write(f"**{period:%B %Y}** · Year on year · {reading['Vintage'].lower()}")
+        except (requests.RequestException, ValueError):
+            st.info('CPI bulletin temporarily unavailable.')
+        st.markdown(f'[MoSPI CPI bulletin]({CPI_BULLETIN})')
+    with policy.container(border=True):
+        try:
+            rates, _, retrieved = cached_official_feed('RBI', None, None, 1)
+            repo = rates.loc[rates['Policy rate'].eq('Policy Repo Rate'), 'Percent per annum']
+            if repo.empty:
+                raise ValueError('Repo rate missing')
+            date = pd.to_datetime(retrieved, utc=True).tz_convert('Asia/Kolkata')
+            st.metric('RBI policy repo rate', f'{repo.iloc[0]:.2f}%')
+            st.write(f'**Checked {date:%d %B %Y}** · Current policy rate')
+        except (requests.RequestException, ValueError):
+            st.info('RBI policy repo rate temporarily unavailable.')
+        st.markdown(f'[RBI current rates]({RBI})')
+
+
 def public_macro_overview():
     st.markdown('''<div style="padding:1.35rem 1.5rem;border-radius:12px;background:#142b3d;color:#ffffff;margin-bottom:1rem"><div style="font-size:.75rem;letter-spacing:.14em;color:#a8e0e0">INDIA / ECONOMIC INTELLIGENCE</div><div style="font-size:1.65rem;font-weight:700;margin:.3rem 0">Understand the Indian economy</div><div style="color:#d4e5ed">Public annual indicators · Empirical research · Forecasting &amp; model validation</div></div>''',unsafe_allow_html=True)
+    inflation_and_policy()
     with st.container(border=True):
         st.subheader('Does industrial production help forecast Indian inflation?')
         st.write('Adding the Index of Industrial Production (IIP) slightly improved the regression forecast. Over the 12 test months, carrying forward the latest available inflation rate gave a smaller average error.')
@@ -804,7 +839,8 @@ def public_macro_overview():
         extended.metric('Regression with IIP', '1.0924')
         benchmark.metric('Latest inflation benchmark', '1.0606')
         st.button('Read the forecasting study', on_click=goto_workspace, args=('Research notes',), key='public_notes')
-    st.caption('World Bank annual indicators. Each card shows the latest available year for its series.')
+    st.subheader('Annual economic indicators')
+    st.caption('World Bank · Each series shows its latest available year.')
     a, b, c = st.columns(3)
     a.button('Explore indicators', on_click=goto_workspace, args=('Series explorer',), use_container_width=True, key='public_explore')
     b.button('Open RBI rates and MoSPI CPI', on_click=goto_workspace, args=('Official Indian indicators',), use_container_width=True)
