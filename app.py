@@ -749,11 +749,116 @@ def overview_rows(d):
     return pd.DataFrame(rows)
 
 
+# v2.1: public landing page. Only public WDI observations enter the shared cache.
+PUBLIC_INDICATORS = (
+    'GDP growth', 'CPI inflation', 'Broad money growth', 'Exchange rate',
+    'Current account', 'Unemployment', 'Investment', 'Private sector credit',
+)
+
+
+def public_annual_data(names=PUBLIC_INDICATORS, fetch=None):
+    """Independent requests preserve partial results when an indicator is unavailable."""
+    from concurrent.futures import ThreadPoolExecutor
+    fetch=fetch or fetch_indicator
+    def one(name):
+        try:
+            df,status,stamp=fetch(name,refresh=True)
+            df=df[['date','value']].copy().dropna().sort_values('date')
+            df=df[np.isfinite(df.value)]
+            if df.empty: raise ValueError('No usable observations')
+            return name,{'data':df,'status':status,'stamp':stamp,'error':None}
+        except Exception as exc:
+            return name,{'data':None,'status':'Unavailable','stamp':None,'error':str(exc)}
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        return dict(pool.map(one,names))
+
+
+def annual_summary(records):
+    rows=[]
+    for name,rec in records.items():
+        code,sector,unit,definition=INDICATORS[name]
+        df=rec['data']; row={'Indicator':name,'Sector':sector,'Unit':unit,'Year':None,'Value':None,'Previous year change':None,'Retrieved UTC':rec['stamp'],'Status':rec['status'],'Source':f'https://data.worldbank.org/indicator/{code}?locations=IN'}
+        if df is not None:
+            last=df.iloc[-1]; year=int(last.date.year)
+            prior=df[df.date.dt.year==year-1]
+            row.update({'Year':year,'Value':float(last.value),'Previous year change':float(last.value-prior.iloc[-1].value) if not prior.empty else None})
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def goto_workspace(name):
+    st.session_state['workspace']=name
+
+
+def public_macro_overview():
+    st.markdown('''<div style="padding:1.35rem 1.5rem;border-radius:12px;background:#142b3d;color:#ffffff;margin-bottom:1rem"><div style="font-size:.75rem;letter-spacing:.14em;color:#a8e0e0">INDIA / ECONOMIC INTELLIGENCE</div><div style="font-size:1.65rem;font-weight:700;margin:.3rem 0">Understand the Indian economy</div><div style="color:#d4e5ed">Public annual indicators · Empirical research · Forecasting &amp; model validation</div></div>''',unsafe_allow_html=True)
+    st.caption('World Bank: World Development Indicators (WDI). Annual observations, not live monthly releases. Each series has its own latest available year.')
+    a,b,c=st.columns(3)
+    a.button('Explore indicators',on_click=goto_workspace,args=('Series explorer',),use_container_width=True,key='public_explore')
+    b.button('Read research findings',on_click=goto_workspace,args=('Research notes',),use_container_width=True,key='public_notes')
+    c.button('Activate monthly research data',on_click=goto_workspace,args=('Data updates',),use_container_width=True,key='public_activate')
+    if st.button('Refresh public indicators',key='public_refresh'):
+        cached_public_annual_data.clear()
+    with st.spinner('Retrieving annual World Bank indicators…'):
+        records=cached_public_annual_data()
+    summary=annual_summary(records)
+    available=summary[summary.Value.notna()]
+    if available.empty:
+        st.warning('World Bank observations are currently unavailable. Try refreshing or explore the research notes and monthly data workspace. No demonstration values are substituted.')
+    elif len(available)<len(summary):
+        st.warning(f'{len(available)} of {len(summary)} indicators are available. Missing series are labelled below.')
+    for j in range(0,len(summary),4):
+        for col,(_,r) in zip(st.columns(4),summary.iloc[j:j+4].iterrows()):
+            with col:
+                with st.container(border=True):
+                    present=pd.notna(r.Value); delta=r['Previous year change']
+                    st.metric(r.Indicator,f'{r.Value:,.2f}' if present else '—',delta=f'{delta:+.2f} vs prior year' if pd.notna(delta) else None,delta_color='off',help=r.Unit)
+                    st.caption(f'{int(r.Year)} · {r.Unit}' if present else 'Unavailable')
+                    st.caption('API observation' if r.Status=='World Bank API' else ('Cached observation' if present else 'No data retrieved'))
+                    st.markdown(f'[Source & definition]({r.Source})')
+    if not available.empty:
+        st.subheader('Historical trends')
+        years=sorted({int(y) for rec in records.values() if rec['data'] is not None for y in rec['data'].date.dt.year})
+        lo,hi=min(years),max(years)
+        if lo<hi:
+            first,last=st.slider('Year range',lo,hi,(max(lo,hi-15),hi),key='public_range')
+        else: first=last=lo
+        options=available.Indicator.tolist()
+        for col,default,key in zip(st.columns(2),('GDP growth','CPI inflation'),('a','b')):
+            with col:
+                name=st.selectbox('Indicator '+key.upper(),options,index=options.index(default) if default in options else 0,key='public_chart_'+key)
+                df=records[name]['data']; df=df[df.date.dt.year.between(first,last)]
+                unit=INDICATORS[name][2]
+                # Reindex to annual calendar so missing observations create visible gaps.
+                x=df.set_index('date').value.reindex(pd.date_range(f'{first}-01-01',f'{last}-01-01',freq='YS'))
+                fig=go.Figure(go.Scatter(x=x.index,y=x.values,mode='lines+markers',line={'color':'#087e83','width':2},connectgaps=False,hovertemplate='%{x|%Y}: %{y:,.2f}<extra></extra>'))
+                fig.update_layout(title=name,yaxis_title=unit,height=320,margin={'l':12,'r':12,'t':45,'b':12})
+                st.plotly_chart(fig,use_container_width=True,key='public_plot_'+key)
+        st.download_button('Download latest annual indicator summary',summary.to_csv(index=False),'india_wdi_summary.csv','text/csv',key='public_download')
+    with st.expander('Data coverage, retrieval and provenance'):
+        st.dataframe(summary,hide_index=True,use_container_width=True)
+        for name,rec in records.items():
+            if rec['error']: st.caption(f'{name}: request unavailable; try refresh.')
+        st.markdown('Source: [The World Bank: World Development Indicators](https://datatopics.worldbank.org/world-development-indicators/). Original providers and indicator definitions are linked above. [Data use terms](https://data.worldbank.org/summary-terms-of-use). API retrieval timestamps are not publication dates. Cached data may be older.')
+    st.divider()
+    st.subheader('Research capabilities')
+    st.markdown('**Forecasting** — ARIMA, SARIMA, OLS, Ridge, Random Forest and Gradient Boosting with chronological evaluation.  \n**Macroeconometrics** — unit-root tests, VAR, Johansen/VECM, Taylor-rule reaction functions and model diagnostics.  \n**Data engineering** — official Excel validation, provenance, monthly alignment and reproducible research exports.')
+    st.info('The monthly research labs use an authorised RBI/MoSPI snapshot supplied by the visitor or a local installation. Annual WDI data are not substituted for the monthly dataset.')
+    with st.expander('About the researcher'):
+        st.markdown('**Academic background** — M.A. Economics (Delhi Technological University), B.S. Data Science (IIT Madras) and B.Sc. (Hons.) Statistics (St. Xavier’s College, Ranchi).  \n**Research focus** — applied macroeconometrics, monetary policy, economic forecasting and statistical learning.')
+    st.caption('Independent portfolio research project. Not affiliated with the World Bank, RBI or MoSPI. Forecasts are exploratory, not official projections.')
+
+
 def macro_overview():
+    try: d=monetary_data()
+    except (ValueError,OSError): d=None
+    if d is None:
+        public_macro_overview(); return
+    view=st.radio('Overview data source',['Monthly research snapshot','Public annual indicators'],horizontal=True,key='overview_source')
+    if view=='Public annual indicators':
+        public_macro_overview(); return
     st.subheader('Macro monitor')
     st.caption('Official-export snapshot • observation dates are not release dates • RBI / MoSPI')
-    try: d=monetary_data()
-    except (ValueError,OSError) as e: st.error(str(e)); return
     metrics=overview_rows(d)
     st.info(f'Active dataset: {d.index[0]:%b %Y} – {d.index[-1]:%b %Y}. Each indicator shows its latest available observation; this is not a live RBI or MoSPI feed.')
     for j in range(0,len(metrics),3):
@@ -872,14 +977,23 @@ def data_updates():
 
 
 st.set_page_config(page_title='India Macro Intelligence', page_icon='📈',layout='wide')
+
+@st.cache_data(ttl=3600,show_spinner=False)
+def cached_public_annual_data():
+    return public_annual_data()
+
+
 st.sidebar.markdown('## IMI / Research terminal')
-st.sidebar.caption('INDIA  /  RESEARCH TERMINAL  /  v2.0')
+st.sidebar.caption('INDIA  /  RESEARCH TERMINAL  /  v2.1')
 st.sidebar.caption('Session dataset active' if 'active_snapshot' in st.session_state else 'Local snapshot or World Bank API')
 workspace=st.sidebar.radio('Workspace',['Macro overview','Series explorer','Research labs','Data updates','Research notes'],key='workspace')
 st.title('India Macro Intelligence')
 st.caption('ECONOMIC SURVEILLANCE  /  EMPIRICAL RESEARCH  /  FORECASTING')
 if workspace=='Research notes':
     st.subheader('Research evidence & methodology')
+    st.caption('Independent applied economics and data science portfolio • research findings, methods and limitations')
+    with st.expander('About the project'):
+        st.markdown('India Macro Intelligence demonstrates applied macroeconometrics, statistical learning and reproducible economic data engineering. It is designed for economic research, policy analysis and quantitative analytics. Public annual data are supplied by the World Bank; monthly research uses separately authorised official exports.')
     st.markdown((Path(__file__).resolve().parent/'research'/'research_brief.md').read_text(encoding='utf-8'))
     st.download_button('Download research brief',(Path(__file__).resolve().parent/'research'/'research_brief.md').read_bytes(),'research_brief.md','text/markdown')
     st.stop()
@@ -888,6 +1002,12 @@ if workspace=='Macro overview':
 if workspace=='Data updates':
     data_updates(); st.stop()
 if workspace=='Research labs':
+    try: monetary_data()
+    except (ValueError,OSError):
+        st.info('Monthly research labs require an authorised snapshot. You can explore documented results without uploading data, or activate your own dataset.')
+        st.button('Activate monthly data',on_click=goto_workspace,args=('Data updates',),key='labs_activate')
+        st.button('View research evidence',on_click=goto_workspace,args=('Research notes',),key='labs_notes')
+        st.stop()
     lab=st.sidebar.radio('Research module',['Monetary policy & VAR','Cointegration & VECM','Taylor rule','ML forecasting'],key='research_lab')
     {'Monetary policy & VAR':monetary_lab,'Cointegration & VECM':cointegration_lab,'Taylor rule':taylor_lab,'ML forecasting':machine_learning_lab}[lab]()
     st.stop()
