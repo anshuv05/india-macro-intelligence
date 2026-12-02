@@ -1,0 +1,11 @@
+.venv*/
+__pycache__/
+.pytest_cache/
+*.pyc
+.env
+.streamlit/secrets.toml
+data/cache/
+data/official_library/
+*.xlsx
+monetary_research_data.csv
+reference_rebuild_audit.json
