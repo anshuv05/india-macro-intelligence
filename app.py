@@ -1033,7 +1033,7 @@ def official_feeds_view():
 
 
 st.sidebar.markdown('## IMI / Research terminal')
-st.sidebar.caption('INDIA  /  RESEARCH TERMINAL  /  v2.2')
+st.sidebar.caption('INDIA  /  RESEARCH TERMINAL')
 st.sidebar.caption('Session dataset active' if 'active_snapshot' in st.session_state else 'Local snapshot or World Bank API')
 workspace=st.sidebar.radio('Workspace',['Macro overview','Official Indian indicators','Series explorer','Research labs','Data updates','Research notes'],key='workspace')
 st.title('India Macro Intelligence')
