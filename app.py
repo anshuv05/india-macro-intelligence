@@ -1,6 +1,7 @@
+from cpi_public import latest_bulletin
 import calendar
 import requests
-from official_feeds import CPI_BULLETIN, RBI, bulletin_row, retrieve
+from official_feeds import RBI, retrieve
 import streamlit as st
 import pandas as pd
 import plotly.express as px
@@ -795,10 +796,45 @@ def goto_workspace(name):
 
 @st.cache_data(ttl=3600, show_spinner=False)
 def homepage_cpi():
-    # The linked bulletin's reference month travels with its observation.
-    release = requests.get(CPI_BULLETIN, timeout=(4, 10))
-    release.raise_for_status()
-    return bulletin_row(release.text, 2026, 10).iloc[0]
+    return latest_bulletin()
+
+
+def public_cpi_lab():
+    st.subheader('CPI forecast lab')
+    st.write('How well does a recent price trend predict the all-India consumer price index?')
+    try:
+        observations, source = homepage_cpi()
+    except (ValueError, requests.RequestException):
+        st.warning('The CPI bulletin is currently unavailable.')
+        return
+    y = observations['CPI (2024=100)'].sort_index()
+    # Use the most recent contiguous monthly history.
+    gaps = np.flatnonzero(np.diff(y.index.asi8) != 1)
+    if gaps.size:
+        y = y.iloc[gaps[-1] + 1:]
+    if len(y) < 10:
+        st.info('The bulletin has fewer than ten consecutive monthly observations.')
+        return
+    horizon = st.slider('Forecast horizon (months)', 1, min(6, len(y)-7), 3)
+    st.caption(f'Combined CPI, 2024 = 100 · {y.index[0].strftime("%b %Y")} to {y.index[-1].strftime("%b %Y")} · Latest observation: {observations.iloc[-1]["Vintage"]}')
+    st.write('The trend model extends the average monthly index change over the last six months. The benchmark carries the last index value forward.')
+    slope = y.diff(6) / 6
+    error_trend = (y - (y + horizon*slope).shift(horizon)).abs()
+    error_flat = (y - y.shift(horizon)).abs().where(error_trend.notna())
+    scores = pd.DataFrame({'Six-month trend': error_trend, 'Last value': error_flat}).dropna()
+    st.caption(f'Rolling forecasts made {horizon} month(s) ahead · {len(scores)} common test months · Mean absolute error in index points')
+    left, right = st.columns(2)
+    left.metric('Trend error', f'{scores.iloc[:,0].mean():.2f}')
+    right.metric('Benchmark error', f'{scores.iloc[:,1].mean():.2f}')
+    future = pd.period_range(y.index[-1]+1, periods=horizon, freq='M')
+    forecast = pd.DataFrame({'Six-month trend':y.iloc[-1]+slope.iloc[-1]*np.arange(1,horizon+1), 'Last value':y.iloc[-1]}, index=future)
+    chart = pd.concat([y.rename('Observed'), forecast], axis=1)
+    chart.loc[y.index[-1],forecast.columns] = y.iloc[-1]
+    chart.index = chart.index.to_timestamp()
+    st.line_chart(chart)
+    forecast.index = forecast.index.astype(str)
+    st.dataframe(forecast.round(2), use_container_width=True)
+    st.markdown(f'[MoSPI bulletin and historical observations]({source})')
 
 
 def inflation_and_policy():
@@ -806,13 +842,15 @@ def inflation_and_policy():
     prices, policy = st.columns(2)
     with prices.container(border=True):
         try:
-            reading = homepage_cpi()
-            period = pd.Timestamp(reading['Month'] + '-01')
+            history, source = homepage_cpi()
+            reading = history.iloc[-1]
+            period = history.index[-1].to_timestamp()
             st.metric('All-India CPI inflation', f"{reading['Inflation (YoY %)']:.2f}%")
             st.write(f"**{period:%B %Y}** · Year on year · {reading['Vintage'].lower()}")
         except (requests.RequestException, ValueError):
             st.info('CPI bulletin temporarily unavailable.')
-        st.markdown(f'[MoSPI CPI bulletin]({CPI_BULLETIN})')
+        else:
+            st.markdown(f'[MoSPI CPI bulletin]({source})')
     with policy.container(border=True):
         try:
             rates, _, retrieved = cached_official_feed('RBI', None, None, 1)
@@ -830,6 +868,7 @@ def inflation_and_policy():
 def public_macro_overview():
     st.markdown('''<div style="padding:1.35rem 1.5rem;border-radius:12px;background:#142b3d;color:#ffffff;margin-bottom:1rem"><div style="font-size:.75rem;letter-spacing:.14em;color:#a8e0e0">INDIA / ECONOMIC INTELLIGENCE</div><div style="font-size:1.65rem;font-weight:700;margin:.3rem 0">Understand the Indian economy</div><div style="color:#d4e5ed">Public annual indicators · Empirical research · Forecasting &amp; model validation</div></div>''',unsafe_allow_html=True)
     inflation_and_policy()
+    st.button('Try the CPI forecast lab', on_click=goto_workspace, args=('CPI forecast lab',))
     with st.container(border=True):
         st.subheader('Does industrial production help forecast Indian inflation?')
         st.write('Adding the Index of Industrial Production (IIP) slightly improved the regression forecast. Over the 12 test months, carrying forward the latest available inflation rate gave a smaller average error.')
@@ -1079,7 +1118,7 @@ def official_feeds_view():
 st.sidebar.markdown('## IMI / Research terminal')
 st.sidebar.caption('INDIA  /  RESEARCH TERMINAL')
 st.sidebar.caption('Session dataset active' if 'active_snapshot' in st.session_state else 'Local snapshot or World Bank API')
-workspace=st.sidebar.radio('Workspace',['Macro overview','Official Indian indicators','Series explorer','Research labs','Data updates','Research notes'],key='workspace')
+workspace=st.sidebar.radio('Workspace',['Macro overview','CPI forecast lab','Official Indian indicators','Series explorer','Research labs','Data updates','Research notes'],key='workspace')
 st.title('India Macro Intelligence')
 st.caption('ECONOMIC SURVEILLANCE  /  EMPIRICAL RESEARCH  /  FORECASTING')
 if workspace=='Research notes':
@@ -1092,6 +1131,8 @@ if workspace=='Research notes':
     st.stop()
 if workspace=='Official Indian indicators':
     official_feeds_view(); st.stop()
+if workspace=='CPI forecast lab':
+    public_cpi_lab(); st.stop()
 if workspace=='Macro overview':
     macro_overview(); st.stop()
 if workspace=='Data updates':

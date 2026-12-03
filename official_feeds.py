@@ -80,13 +80,18 @@ def retrieve(provider, year=None, month=None, page=1):
             response.raise_for_status()
             data = parse_cpi(response.content.decode("utf-8-sig"))
         except (ValueError, requests.RequestException):
-            if not (page == 1 and year == 2026 and 1 <= month <= 10):
+            if page != 1:
                 raise
             data = pd.DataFrame()
-        if data.empty and page == 1 and year == 2026 and 1 <= month <= 10:
-            response = requests.get(CPI_BULLETIN, timeout=(4, 10))
-            response.raise_for_status()
-            data = bulletin_row(response.content.decode("utf-8", errors="replace"), year, month)
+        if data.empty and page == 1:
+            from cpi_public import latest_bulletin
+            history, source = latest_bulletin()
+            period = pd.Period(year=int(year), month=int(month), freq='M')
+            if period in history.index:
+                data = history.loc[[period]].copy()
+                data.insert(0, 'Month', str(period))
+                data.insert(1, 'Series', 'All India combined · General')
+                return data.reset_index(drop=True), source, datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     elif provider == "RBI":
         response = requests.get(RBI, timeout=(4, 8))
         response.raise_for_status()

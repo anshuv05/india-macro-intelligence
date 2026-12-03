@@ -6,3 +6,4 @@ plotly>=5.20,<7
 requests>=2.31,<3
 scikit-learn>=1.6,<2
 openpyxl>=3.1,<4
+beautifulsoup4>=4.12,<5
