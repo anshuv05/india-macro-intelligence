@@ -867,17 +867,17 @@ def inflation_and_policy():
 
 def public_macro_overview():
     st.markdown('''<div style="padding:1.35rem 1.5rem;border-radius:12px;background:#142b3d;color:#ffffff;margin-bottom:1rem"><div style="font-size:.75rem;letter-spacing:.14em;color:#a8e0e0">INDIA / ECONOMIC INTELLIGENCE</div><div style="font-size:1.65rem;font-weight:700;margin:.3rem 0">Understand the Indian economy</div><div style="color:#d4e5ed">Public annual indicators · Empirical research · Forecasting &amp; model validation</div></div>''',unsafe_allow_html=True)
-    inflation_and_policy()
-    st.button('Try the CPI forecast lab', on_click=goto_workspace, args=('CPI forecast lab',))
     with st.container(border=True):
-        st.subheader('Does industrial production help forecast Indian inflation?')
-        st.write('Adding the Index of Industrial Production (IIP) slightly improved the regression forecast. Over the 12 test months, carrying forward the latest available inflation rate gave a smaller average error.')
+        st.subheader('Industrial production slightly improved the inflation regression')
+        st.write('Adding the Index of Industrial Production (IIP) cut average error from 1.10 to 1.09 percentage points. Simply carrying forward the latest inflation rate did better at 1.06.')
         st.caption('June 2025–May 2026 · Mean absolute error in percentage points · Lower is better')
         baseline, extended, benchmark = st.columns(3)
         baseline.metric('Regression without IIP', '1.1033')
         extended.metric('Regression with IIP', '1.0924')
         benchmark.metric('Latest inflation benchmark', '1.0606')
-        st.button('Read the forecasting study', on_click=goto_workspace, args=('Research notes',), key='public_notes')
+        st.button('Read the one-page research brief', on_click=goto_workspace, args=('Research notes',), key='public_notes')
+    inflation_and_policy()
+    st.button('Try the CPI forecast lab', on_click=goto_workspace, args=('CPI forecast lab',))
     st.subheader('Annual economic indicators')
     st.caption('World Bank · Each series shows its latest available year.')
     a, b, c = st.columns(3)
@@ -1122,12 +1122,12 @@ workspace=st.sidebar.radio('Workspace',['Macro overview','CPI forecast lab','Off
 st.title('India Macro Intelligence')
 st.caption('ECONOMIC SURVEILLANCE  /  EMPIRICAL RESEARCH  /  FORECASTING')
 if workspace=='Research notes':
-    st.subheader('Research evidence & methodology')
-    st.caption('Empirical findings and methods')
-    with st.expander('About the project'):
-        st.markdown('The project uses annual World Bank indicators and monthly RBI and MoSPI exports to study monetary policy and evaluate economic forecasts.')
-    st.markdown((Path(__file__).resolve().parent/'research'/'research_brief.md').read_text(encoding='utf-8'))
-    st.download_button('Download research brief',(Path(__file__).resolve().parent/'research'/'research_brief.md').read_bytes(),'research_brief.md','text/markdown')
+    research = Path(__file__).resolve().parent / 'research'
+    st.markdown((research / 'inflation_forecast_brief.md').read_text(encoding='utf-8'))
+    st.download_button('Download the one-page PDF', (research / 'inflation_forecast_brief.pdf').read_bytes(), 'inflation_forecast_brief.pdf', 'application/pdf')
+    with st.expander('More research findings and methodology'):
+        st.markdown((research / 'research_brief.md').read_text(encoding='utf-8'))
+        st.download_button('Download full research notes', (research / 'research_brief.md').read_bytes(), 'research_brief.md', 'text/markdown')
     st.stop()
 if workspace=='Official Indian indicators':
     official_feeds_view(); st.stop()
